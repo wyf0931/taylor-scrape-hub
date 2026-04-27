@@ -1,7 +1,7 @@
 engines:
   - id: itu
     domain: www.itu.int
-    start_link: https://www.itu.int/hub/?s=&post_type=post&by_time=last_month
+    start_link: https://www.itu.int/hub/?s=&by_time=last_year
   - id: brics
     domain: www.brics2026.gov.in
     start_link: https://www.brics2026.gov.in/event-overview/
