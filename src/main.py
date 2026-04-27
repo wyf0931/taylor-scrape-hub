@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from .config import Settings
@@ -27,35 +28,67 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--engine",
         choices=list(ENGINE_MAP.keys()),
-        default="itu",
-        help="Scrape engine to use (default: itu)",
+        default=None,
+        help="Scrape engine to use. Omit to run all engines.",
     )
     parser.add_argument("--output", type=Path, default=None, help="Custom output CSV path")
     parser.add_argument("--proxy", type=str, default=None, help="Proxy URL override")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Overwrite CSV instead of appending",
+    )
     args = parser.parse_args(argv)
 
-    # Load config
     settings = Settings.load()
 
-    # Override proxy if provided via CLI
     if args.proxy:
-        from dataclasses import replace
         settings = replace(settings, proxy_url=args.proxy)
 
-    # Instantiate engine and run
-    engine_cls = ENGINE_MAP[args.engine]
-    engine = engine_cls(settings)
+    engines_to_run = (
+        [(args.engine, ENGINE_MAP[args.engine])] if args.engine else list(ENGINE_MAP.items())
+    )
 
-    print(f"Running engine: {engine.name}")
-    records = engine.parse()
-    print(f"Found {len(records)} records")
+    output_path = args.output
+    mode = "w" if args.overwrite else "a"
+    total = 0
 
-    if not records:
-        print("No records found.")
-        return
+    for engine_name, engine_cls in engines_to_run:
+        print(f"\n{'='*50}")
+        print(f"Running engine: {engine_name}")
+        print(f"{'='*50}")
 
-    output_path = engine.save_csv(records, args.output)
-    print(f"Saved to: {output_path}")
+        engine = engine_cls(settings)
+        records = engine.parse()
+
+        if not records:
+            # Dedup even when no new records — just read existing
+            if output_path is None:
+                output_path = settings.output_dir / "news.csv"
+            print("No new records found.")
+            continue
+
+        # Dedup against existing data
+        new_records = engine.dedup(records, output_path)
+        skipped = len(records) - len(new_records)
+
+        if skipped:
+            print(f"Skipped {skipped} duplicate(s)")
+
+        if not new_records:
+            print("All records already exist, nothing to write.")
+            continue
+
+        path = engine.save_csv(new_records, output_path, mode=mode)
+        print(f"Found {len(new_records)} new record(s), total scraped: {len(records)}")
+        print(f"Saved to: {path}")
+        total += len(new_records)
+
+        # Switch to append after first engine writes header
+        if mode == "w":
+            mode = "a"
+
+    print(f"\n✅ Done. {total} new record(s) saved.")
 
 
 if __name__ == "__main__":

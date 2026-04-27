@@ -9,6 +9,7 @@ from __future__ import annotations
 from scrapling import Fetcher
 
 from .base import BaseEngine, Record
+from ..engine_registry import EngineSpec, get_engine_spec
 from ..utils import compute_record_id, parse_date
 
 __all__ = ["ITUEngine"]
@@ -19,7 +20,11 @@ class ITUEngine(BaseEngine):
 
     name = "itu"
 
-    BASE_URL = "https://www.itu.int/hub/?s=&post_type=post&by_time=last_month"
+    def __init__(self, settings: Settings, spec: EngineSpec | None = None) -> None:
+        super().__init__(settings)
+        if spec is None:
+            spec = get_engine_spec("itu")
+        self._spec = spec
 
     def parse(self) -> list[Record]:
         """Fetch and parse ITU news listing page.
@@ -27,8 +32,11 @@ class ITUEngine(BaseEngine):
         Returns:
             List of news article records.
         """
+        self._sleep()
+        self._increment_request()
+
         fetcher = Fetcher()
-        page = fetcher.get(self.BASE_URL)
+        page = fetcher.get(self._spec.start_link)
 
         if not page:
             return []
@@ -62,6 +70,7 @@ class ITUEngine(BaseEngine):
             records.append(
                 Record(
                     id=compute_record_id(link),
+                    engine=self.name,
                     category=category,
                     link=link,
                     created_at=created_at,
