@@ -1,0 +1,182 @@
+"""Detail page fetcher using trafilatura."""
+
+from __future__ import annotations
+
+import csv
+import random
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from tqdm import tqdm
+
+from .config import Settings
+
+
+@dataclass(frozen=True)
+class DetailTask:
+    """A task to fetch a detail page."""
+
+    record_id: str
+    engine: str
+    link: str
+
+
+@dataclass
+class DetailStats:
+    """Summary statistics for detail fetching."""
+
+    total: int = 0
+    skipped: int = 0
+    success: int = 0
+    failed: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def __str__(self) -> str:
+        return (
+            f"\n{'='*50}\n"
+            f"Detail fetch summary:\n"
+            f"  Total:   {self.total}\n"
+            f"  Skipped: {self.skipped} (already downloaded)\n"
+            f"  Success: {self.success}\n"
+            f"  Failed:  {self.failed}\n"
+            f"{'='*50}"
+        )
+
+
+def load_tasks_from_csv(csv_path: Path, engine: str) -> list[DetailTask]:
+    """Load detail tasks from news.csv for a given engine.
+
+    Args:
+        csv_path: Path to news.csv.
+        engine: Engine name to filter.
+
+    Returns:
+        List of detail tasks.
+    """
+    tasks: list[DetailTask] = []
+    with open(csv_path, encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if row["engine"] == engine:
+                tasks.append(
+                    DetailTask(
+                        record_id=row["id"],
+                        engine=row["engine"],
+                        link=row["link"],
+                    )
+                )
+    return tasks
+
+
+def _format_front_matter(meta) -> str:
+    """Format trafilatura Document metadata as YAML front matter."""
+    lines = ["---"]
+    if meta.title:
+        lines.append(f"title: {meta.title}")
+    if meta.author:
+        lines.append(f"author: {meta.author}")
+    if meta.url:
+        lines.append(f"url: {meta.url}")
+    if meta.hostname:
+        lines.append(f"hostname: {meta.hostname}")
+    if meta.description:
+        lines.append(f"description: {meta.description}")
+    if meta.sitename:
+        lines.append(f"sitename: {meta.sitename}")
+    if meta.date:
+        lines.append(f"date: {meta.date}")
+    if meta.categories:
+        lines.append(f"categories: {meta.categories}")
+    if meta.tags:
+        lines.append(f"tags: {meta.tags}")
+    lines.append("---")
+    return "\n".join(lines)
+
+
+def fetch_details(
+    tasks: list[DetailTask],
+    output_dir: Path,
+    skip_existing: bool = True,
+) -> DetailStats:
+    """Fetch detail pages using trafilatura.
+
+    Args:
+        tasks: List of detail tasks.
+        output_dir: Base output directory (e.g. ./data).
+        skip_existing: Skip files that already exist.
+
+    Returns:
+        Summary statistics.
+    """
+    from trafilatura import fetch_url, extract, extract_metadata
+
+    stats = DetailStats(total=len(tasks))
+    pbar = tqdm(tasks, desc="Fetching", unit="page", file=sys.stderr)
+
+    for i, task in enumerate(pbar):
+        dest_dir = output_dir / task.engine
+        dest_file = dest_dir / f"{task.record_id}.md"
+
+        # Skip existing
+        if skip_existing and dest_file.exists():
+            stats.skipped += 1
+            _update_pbar(pbar, stats)
+            continue
+
+        # Rate limiting
+        if i > 0:
+            time.sleep(random.uniform(1.0, 3.0))
+
+        short_link = task.link[-50:] if len(task.link) > 50 else task.link
+        pbar.set_description(f"[{task.engine}] {short_link}")
+
+        try:
+            html = fetch_url(task.link)
+            if not html:
+                stats.failed += 1
+                stats.errors.append(f"{task.record_id}: empty response")
+                _update_pbar(pbar, stats)
+                continue
+
+            text = extract(html, output_format="markdown")
+            meta = extract_metadata(html)
+
+            if not text or not text.strip():
+                stats.failed += 1
+                stats.errors.append(f"{task.record_id}: extraction empty")
+                _update_pbar(pbar, stats)
+                continue
+
+            # Build markdown with front matter
+            front_matter = _format_front_matter(meta)
+            content = f"{front_matter}\n\n{text}"
+
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest_file.write_text(content, encoding="utf-8")
+            stats.success += 1
+
+        except Exception as e:
+            stats.failed += 1
+            stats.errors.append(f"{task.record_id}: {e}")
+
+        _update_pbar(pbar, stats)
+
+    pbar.close()
+    return stats
+
+
+def _update_pbar(pbar: tqdm, stats: DetailStats) -> None:
+    """Update progress bar postfix with stats."""
+    pbar.set_postfix_str(
+        f"skip={stats.skipped} ok={stats.success} fail={stats.failed}"
+    )
+
+
+def show_errors(stats: DetailStats) -> None:
+    """Print error details."""
+    if stats.errors:
+        print("\nFailed pages:")
+        for err in stats.errors:
+            print(f"  ❌ {err}")

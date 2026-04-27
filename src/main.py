@@ -40,6 +40,16 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Overwrite CSV instead of appending",
     )
+    parser.add_argument(
+        "--detail",
+        action="store_true",
+        help="Fetch detail pages for articles in news.csv",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-download existing detail pages",
+    )
     args = parser.parse_args(argv)
 
     settings = Settings.load()
@@ -51,6 +61,37 @@ def main(argv: list[str] | None = None) -> None:
         [(args.engine, ENGINE_MAP[args.engine])] if args.engine else list(ENGINE_MAP.items())
     )
 
+    # Detail mode: fetch article full text
+    if args.detail:
+        if not args.engine:
+            print("Error: --detail requires --engine <name>")
+            sys.exit(1)
+
+        from .detail_fetcher import load_tasks_from_csv, fetch_details, show_errors
+
+        csv_path = args.output or settings.output_dir / "news.csv"
+        if not csv_path.exists():
+            print(f"Error: {csv_path} not found. Run without --detail first.")
+            sys.exit(1)
+
+        tasks = load_tasks_from_csv(csv_path, args.engine)
+        if not tasks:
+            print(f"No records found for engine '{args.engine}'")
+            return
+
+        print(f"Found {len(tasks)} articles for '{args.engine}'")
+
+        stats = fetch_details(
+            tasks=tasks,
+            output_dir=settings.output_dir,
+            skip_existing=not args.force,
+        )
+        print(stats)
+        if stats.failed:
+            show_errors(stats)
+        return
+
+    # Normal mode: scrape listings
     output_path = args.output
     mode = "w" if args.overwrite else "a"
     total = 0
