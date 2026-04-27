@@ -4,51 +4,53 @@
 
 Taylor Scrape Hub - Modular web scraping framework with per-domain engines.
 
-## Tech Stack
-
-- Python 3.10 (system packages via `--system-site-packages`)
-- scrapling (web fetching + anti-bot)
-- python-dotenv (config)
-- CSV output for data
-
 ## Commands
 
 ```bash
-.venv/bin/python -m src.main --engine itu           # Run scraper
-.venv/bin/python -m src.main --engine itu --output custom.csv
+uv sync                                    # Install all dependencies
+uv run python -m src.main --engine itu     # Run specific engine
+uv run python -m src.main --engine brics --overwrite  # Overwrite mode
+uv run python -m src.main                  # Run all engines
 ```
 
 ## Architecture
 
 ```
 src/
-├── main.py          # CLI entry point
-├── config.py        # .env settings
-├── utils.py         # Helpers (md5, date parsing)
-├── engines/
-│   ├── base.py      # BaseEngine abstract class
-│   └── itu.py       # ITU engine implementation
-engines.yaml         # Engine registry (domain, start_link, etc.)
-data/                # CSV output
+├── main.py            # CLI entry point (--engine, --output, --overwrite, --proxy)
+├── config.py          # .env settings (OUTPUT_DIR, PROXY_URL)
+├── engine_registry.py # Load engines.yaml
+├── utils.py           # compute_record_id(), parse_date()
+└── engines/
+    ├── base.py        # BaseEngine abstract class (parse, save_csv, dedup, _sleep)
+    ├── itu.py         # ITU news - static Fetcher
+    └── brics.py       # BRICS events - WordPress AJAX API
 ```
 
 ## Adding a New Engine
 
-1. Add entry to `engines.yaml`
+1. Add entry to `engines.yaml` (id, domain, start_link)
 2. Create `src/engines/<name>.py` extending `BaseEngine`
 3. Register in `src/main.py` `ENGINE_MAP`
+4. Override `parse()` → return `list[Record]`
 
 ## Conventions
 
-- Config in `.env`, engine specs in `engines.yaml`
-- CSV fields: id (md5), engine, category, link, created_at, title
-- Strings in CSV are double-quoted (strict mode)
-- Dedup by `id` (md5 of link)
-- Random sleep 1-5s between requests
-- Data dir: `data/` (tracked in git)
+- Config: `.env` (secrets) + `engines.yaml` (engine specs)
+- CSV fields: id, engine, category, link, created_at, title
+- CSV uses `QUOTE_ALL` (strict double-quoted)
+- Dedup by `id` (md5 of link) before appending
+- Random sleep 1-5s between requests (`BaseEngine._sleep()`)
+- Data dir: `data/news.csv` (tracked in git)
 
-## Environment
+## Key APIs
 
-- Use existing `.venv` with `--system-site-packages` (scrapling installed system-wide)
-- Do NOT run `uv venv` without `--system-site-packages` flag
-- Run with `.venv/bin/python -m src.main` (not `uv run`)
+- `scrapling.Fetcher` for static pages, `Fetcher.post()` for APIs
+- `page.css('selector')` returns list of Selector objects
+- Selector: `.attrib.get('href')`, `.get_all_text(strip=True)`, `.text`
+- scrapling CSS API uses `css()` not `css_first()`, returns list not single
+
+## Dependencies
+
+All managed by uv. `uv sync` installs everything including transitive deps.
+Note: scrapling 0.4.7 has undeclared dependency on `browserforge` - included in pyproject.toml.

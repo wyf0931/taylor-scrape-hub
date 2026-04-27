@@ -5,54 +5,66 @@ A modular web scraping framework with per-domain engine support.
 ## Quick Start
 
 ```bash
-# Install dependencies
-uv venv --python 3.10 --system-site-packages
-uv pip install --python .venv/bin/python python-dotenv
+# Install
+uv sync
 
-# Run ITU news scraper
-.venv/bin/python -m src.main --engine itu
-
-# Custom output path
-.venv/bin/python -m src.main --engine itu --output ./data/custom.csv
+# Run
+uv run python -m src.main --engine itu
+uv run python -m src.main --engine brics --overwrite
+uv run python -m src.main                        # run all engines
 ```
 
 ## Project Structure
 
 ```
-├── .env                  # Configuration (copy from .env.example)
+├── .env                  # Configuration
 ├── .env.example          # Config template
+├── engines.yaml          # Engine registry
+├── CLAUDE.md             # Claude Code context
 ├── src/
 │   ├── main.py           # CLI entry point
 │   ├── config.py         # Settings loader
-│   ├── utils.py          # Helpers (date parsing, md5)
+│   ├── engine_registry.py # Engine YAML loader
+│   ├── utils.py          # Helpers (md5, date parsing)
 │   └── engines/
 │       ├── base.py       # Abstract base engine
-│       └── itu.py        # ITU news engine
-├── data/                 # Output directory
+│       ├── itu.py        # ITU news engine
+│       └── brics.py      # BRICS events engine
+├── data/                 # CSV output (tracked in git)
 └── tests/
 ```
 
-## Adding a New Engine
+## CLI Options
 
-1. Create `src/engines/<domain>.py`
-2. Extend `BaseEngine` and implement `parse()`
-3. Register in `src/main.py` `ENGINE_MAP`
+```
+--engine <name>     Run specific engine (omit for all)
+--output <path>     Custom CSV output path
+--overwrite         Overwrite instead of append
+--proxy <url>       Proxy URL override
+```
 
 ## Output Format (CSV)
 
 | Field | Description |
 |-------|-------------|
 | id | MD5 hash of link (dedup key) |
-| category | Article category |
-| link | Article URL |
+| engine | Source engine name |
+| category | Article/event category |
+| link | URL |
 | created_at | Publication date (YYYY-MM-DD) |
-| title | Article title |
+| title | Title |
+
+## Adding a New Engine
+
+1. Add entry to `engines.yaml`
+2. Create `src/engines/<name>.py` extending `BaseEngine`
+3. Register in `src/main.py` `ENGINE_MAP`
 
 ## Dependencies
 
-- [scrapling](https://github.com/D4Vinci/Scrapling) - Adaptive web scraping framework
-- python-dotenv - Environment config
-
-## License
-
-MIT
+Managed via `uv`:
+- scrapling - web fetching + anti-bot
+- browserforge - browser fingerprint generation
+- playwright - browser automation (scrapling dependency)
+- python-dotenv - env config
+- pyyaml - engine registry
