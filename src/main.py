@@ -9,10 +9,12 @@ from pathlib import Path
 
 from .config import Settings
 from .engines.itu import ITUEngine
+from .engines.brics import BricsEngine
 
 
 ENGINE_MAP: dict[str, type] = {
     "itu": ITUEngine,
+    "brics": BricsEngine,
 }
 
 
