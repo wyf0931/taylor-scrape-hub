@@ -119,11 +119,19 @@ def fetch_details(
         dest_dir = output_dir / task.engine
         dest_file = dest_dir / f"{task.record_id}.md"
 
-        # Skip existing
+        # Skip existing — but validate content quality
         if skip_existing and dest_file.exists():
-            stats.skipped += 1
-            _update_pbar(pbar, stats)
-            continue
+            try:
+                existing = dest_file.read_text(encoding="utf-8")
+                if "limited functionality in this browser" not in existing.lower():
+                    stats.skipped += 1
+                    _update_pbar(pbar, stats)
+                    continue
+                # else: fall through to re-fetch
+            except Exception:
+                stats.skipped += 1
+                _update_pbar(pbar, stats)
+                continue
 
         # Rate limiting
         if i > 0:
@@ -156,9 +164,12 @@ def fetch_details(
                 _update_pbar(pbar, stats)
                 continue
 
+            # Extract images from the page
+            images = _extract_images(html)
+
             # Build markdown with front matter
             front_matter = _format_front_matter(meta)
-            content = f"{front_matter}\n\n{text}"
+            content = _build_markdown(front_matter, text, images, task.link)
 
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest_file.write_text(content, encoding="utf-8")
@@ -187,9 +198,141 @@ def _stealthy_fetch(url: str) -> str | None:
         from scrapling import StealthyFetcher
         page = StealthyFetcher().fetch(url)
         html = page.body if hasattr(page, "body") else str(page)
+        if isinstance(html, bytes):
+            html = html.decode("utf-8", errors="replace")
         return html if html and len(html) > 200 else None
     except Exception:
         return None
+
+
+# Patterns to strip from extracted text (cookie banners, browser warnings)
+_JUNK_PATTERNS = [
+    "This website will offer limited functionality in this browser.",
+    "We only support the recent versions of major browsers",
+    "Cookie",
+    "Duration",
+    "Description",
+    "ARRAffinity",
+    "cookielawinfo",
+    "bcookie",
+    "bscookie",
+    "AnalyticsSyncHistory",
+    "BIGipServer",
+    "li_gc",
+    "TS010592a8",
+    "personalization_id",
+    "VISITOR_INFO1_LIVE",
+    "YSC",
+    "yt-remote",
+    "CONSENT",
+    "_ga_T6",
+    "_gat_UA",
+    "_hjSession",
+    "_hjFirstSeen",
+    "_hjIncluded",
+    "_hjAbsoluteSession",
+    "_hjTLDTest",
+    "Hotjar sets",
+    "LinkedIn sets",
+    "YouTube sets",
+    "Facebook sets",
+    "Twitter sets",
+    "Google Analytics",
+]
+
+
+def _is_junk_line(line: str) -> bool:
+    """Check if a line is part of cookie/consent banner junk."""
+    return any(p.lower() in line.lower() for p in _JUNK_PATTERNS)
+
+
+def _extract_images(html: str) -> list[str]:
+    """Extract meaningful image URLs from HTML, skipping icons/logos."""
+    import re
+
+    _SKIP_PATTERNS = [
+        ".svg",
+        "social-share",
+        "logo",
+        "icon",
+        "cookie",
+        "shopping",
+        "arrow",
+        "chevron",
+        "close",
+        "menu",
+        "favicon",
+        "pixel",
+        "1x1",
+    ]
+
+    imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html)
+    result: list[str] = []
+    for img in imgs:
+        # Skip tiny images, icons, SVGs, and UI elements
+        if any(p in img.lower() for p in _SKIP_PATTERNS):
+            continue
+        # Only keep content images (jpg, png, webp, gif)
+        if any(img.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+            result.append(img)
+    # Deduplicate while preserving order
+    seen: set[str] = set()
+    unique: list[str] = []
+    for img in result:
+        if img not in seen:
+            seen.add(img)
+            unique.append(img)
+    return unique
+
+
+def _build_markdown(front_matter: str, text: str, images: list[str], page_url: str) -> str:
+    """Build final markdown with cleaned text and image gallery."""
+    # Clean junk lines from text
+    lines = text.split("\n")
+    cleaned: list[str] = []
+    in_junk_block = False
+    junk_block_count = 0
+    for line in lines:
+        if _is_junk_line(line):
+            in_junk_block = True
+            junk_block_count += 1
+            continue
+        if in_junk_block:
+            # End junk block when we see a non-junk line
+            # But skip lines that are just table separators (|---)
+            if line.strip() and not line.strip().startswith("|---") and not line.strip().startswith("|"):
+                in_junk_block = False
+                cleaned.append(line)
+            elif junk_block_count > 5 and not line.strip().startswith("|"):
+                in_junk_block = False
+                if line.strip():
+                    cleaned.append(line)
+            continue
+        cleaned.append(line)
+
+    cleaned_text = "\n".join(cleaned).strip()
+
+    # Remove trailing empty lines
+    cleaned_text = "\n".join(line for line in cleaned_text.split("\n") if line.strip())
+
+    # If cleaned text is empty but we have images, note it
+    if not cleaned_text and images:
+        cleaned_text = "*This page is primarily an image gallery.*"
+
+    parts = [front_matter, "", cleaned_text]
+
+    # Append image gallery if images exist
+    if images:
+        parts.append("")
+        parts.append("---")
+        parts.append("")
+        parts.append(f"## Images ({len(images)})")
+        parts.append("")
+        for img in images:
+            parts.append(f"![{page_url}]({img})")
+            parts.append("")
+
+    return "\n".join(parts)
 
 
 def show_errors(stats: DetailStats) -> None:
