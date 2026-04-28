@@ -315,9 +315,12 @@ def _build_markdown(front_matter: str, text: str, images: list[str], page_url: s
     # Remove trailing empty lines
     cleaned_text = "\n".join(line for line in cleaned_text.split("\n") if line.strip())
 
-    # If cleaned text is empty but we have images, note it
-    if not cleaned_text and images:
-        cleaned_text = "*This page is primarily an image gallery.*"
+    # If cleaned text is empty after junk removal
+    if not cleaned_text:
+        if images:
+            cleaned_text = "*This page is primarily an image gallery.*"
+        else:
+            cleaned_text = "*No extractable content on this page.*"
 
     parts = [front_matter, "", cleaned_text]
 
