@@ -135,8 +135,10 @@ def fetch_details(
         try:
             html = fetch_url(task.link)
 
-            # Fallback to StealthyFetcher for JS-rendered / CloudFront-blocked pages
-            if not html:
+            # Detect pages that returned browser-compatibility stubs
+            _INVALID_MARKERS = ["limited functionality in this browser", "we only support the recent versions of major browsers"]
+            needs_stealthy = not html or any(m in html.lower() for m in _INVALID_MARKERS)
+            if needs_stealthy:
                 html = _stealthy_fetch(task.link)
 
             if not html:
