@@ -109,3 +109,19 @@ Created by
 Ctrl+F2
 Accessibility Options
 Open the accessibility option
+
+---
+
+## Images (6)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01151602/img1-1024x682.jpg)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01151828/2-1024x452.jpg)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01151750/3-1024x682.jpg)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01151728/4-1024x682.jpg)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01122149/5-1024x682.jpeg)
+
+![https://www.brics2026.gov.in/events/brics-women-in-tax-network-working-group/](https://d2jiw2zrmmyqt8.cloudfront.net/wp-content/uploads/2026/04/01122153/6-1024x682.jpeg)

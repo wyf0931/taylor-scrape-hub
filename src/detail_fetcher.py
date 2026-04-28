@@ -264,6 +264,18 @@ def _extract_images(html: str) -> list[str]:
         "favicon",
         "pixel",
         "1x1",
+        "facebook",
+        "twitter",
+        "linkedin",
+        "instagram",
+        "whatsapp",
+        "flickr",
+        "youtube",
+        "/link",
+        "/link-",
+        "footer-",
+        "vector",
+        "what.png",
     ]
 
     imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html)
