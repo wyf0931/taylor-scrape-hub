@@ -134,6 +134,11 @@ def fetch_details(
 
         try:
             html = fetch_url(task.link)
+
+            # Fallback to StealthyFetcher for JS-rendered / CloudFront-blocked pages
+            if not html:
+                html = _stealthy_fetch(task.link)
+
             if not html:
                 stats.failed += 1
                 stats.errors.append(f"{task.record_id}: empty response")
@@ -172,6 +177,17 @@ def _update_pbar(pbar: tqdm, stats: DetailStats) -> None:
     pbar.set_postfix_str(
         f"skip={stats.skipped} ok={stats.success} fail={stats.failed}"
     )
+
+
+def _stealthy_fetch(url: str) -> str | None:
+    """Fetch page using scrapling StealthyFetcher (Playwright-based) as fallback."""
+    try:
+        from scrapling import StealthyFetcher
+        page = StealthyFetcher().fetch(url)
+        html = page.body if hasattr(page, "body") else str(page)
+        return html if html and len(html) > 200 else None
+    except Exception:
+        return None
 
 
 def show_errors(stats: DetailStats) -> None:
